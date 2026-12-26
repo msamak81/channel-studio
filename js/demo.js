@@ -26,6 +26,7 @@ export async function demoRequest(method, url, p, body) {
   await wait(120);
   if (url === 'channels') return { items: [{ id: CONFIG.channelId, snippet: { title: 'قناة تجريبية', publishedAt: new Date(Date.now() - 30 * DAY).toISOString(), thumbnails: { default: { url: 'icon.svg' } } }, statistics: { subscriberCount: 143, viewCount: 9120 }, contentDetails: { relatedPlaylists: { uploads: 'U' } } }] };
   if (url === 'playlistItems' && method === 'GET') return { items: vids.map((v) => ({ contentDetails: { videoId: v.id } })) };
+  if (url === 'playlists' && method === 'POST') return { id: 'P2' };
   if (url === 'playlists') return { items: [{ id: 'P1', snippet: { title: 'قائمة تجريبية' } }] };
   if (url === 'videos' && method === 'GET') return { items: vids.filter((v) => p.id.split(',').includes(v.id)).map((v) => structuredClone(v)) };
   if (url === 'videos' && method === 'PUT') { const v = vids.find((x) => x.id === body.id); Object.assign(v.snippet, body.snippet); v.status = { ...body.status, uploadStatus: 'processed' }; return v; }

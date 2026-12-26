@@ -108,3 +108,10 @@ export function buildMeta(it) {
   return { snippet: { title: it.title.trim(), description: it.description, tags: tagList(it.tags), categoryId: it.categoryId, defaultLanguage: it.language, defaultAudioLanguage: it.language }, status };
 }
 export { hm, dur };
+// هل هذا الفيديو على القناة أصلًا؟ العنوان نفسه بلا وسوم ورموز، أو المدة نفسها مع كلمتين مشتركتين (قد يُعدَّل العنوان بعد النشر)
+const words = (t) => t.replace(/#\S+/g, ' ').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+export function findPublished(videos, titles, seconds) {
+  const mine = titles.filter(Boolean).map(words).filter((w) => w.length);
+  return videos.find((v) => { const w = words(v.title), close = seconds > 0 && Math.abs((v.seconds || 0) - seconds) <= 1;
+    return mine.some((m) => m.join(' ') === w.join(' ') || (close && new Set(m.filter((x) => x.length > 2 && w.includes(x))).size >= 2)); }) || null;
+}

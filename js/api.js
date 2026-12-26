@@ -137,6 +137,10 @@ export async function updateVideo(id, changes) {
 export async function getPlaylists() {
   return ((await request('GET', 'playlists', { part: 'snippet', mine: true, maxResults: 50 })).items || []).map((p) => ({ id: p.id, title: p.snippet.title }));
 }
+export async function ensurePlaylist(title) {
+  const n = (t) => t.replace(/\s+/g, ' ').trim(), hit = (await getPlaylists()).find((p) => n(p.title) === n(title));
+  return hit ? hit.id : (await request('POST', 'playlists', { part: 'snippet,status' }, { snippet: { title, defaultLanguage: 'ar' }, status: { privacyStatus: 'public' } })).id;
+}
 export const addToPlaylist = (playlistId, videoId) =>
   request('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } });
 export const setThumbnail = (videoId, file) =>
