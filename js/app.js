@@ -4,7 +4,7 @@ import * as auth from './auth.js';
 import * as api from './api.js';
 import * as up from './upload.js';
 import { lineChart, dataTable, bars } from './charts.js';
-import { goalStatus, joinVideos, byFormat, insights, retentionFacts, freeSlots, trafficName, deviceName, countryName, validate, MIN_VIEWS } from './logic.js';
+import { goalStatus, joinVideos, lastDataDay, byFormat, insights, retentionFacts, freeSlots, trafficName, deviceName, countryName, validate, MIN_VIEWS } from './logic.js';
 
 const app = document.getElementById('app');
 const state = { channel: null, videos: [], playlists: [], analytics: null, days: 28, loading: false, error: null, sort: 'date', kind: 'all', open: null };
@@ -94,14 +94,18 @@ function overview(el) {
     h('div', { class: 'two' }, card('ماذا تقول الأرقام', h('ul', { class: 'ins' }, insights({ channel: state.channel, joined, analytics: a, goal: g }).map((i) => h('li', { class: i.level }, h('b', {}, i.title), h('p', {}, i.text))))),
       card('الحلقات مقابل الـ Shorts', h('div', { class: 'scroll' }, h('table', { class: 'cmp' }, h('thead', {}, h('tr', {}, ['', 'حلقات', 'Shorts'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, [['فيديوهات شوهدت', num(L.count), num(S.count)], ['مشاهدات', num(L.views), num(S.views)], ['ساعات مشاهدة', dec(L.minutes / 60), dec(S.minutes / 60)], ['مشتركون جدد', num(L.subs), num(S.subs)], ['مشترك لكل ١٠٠٠ مشاهدة', dec(L.rate), dec(S.rate)], ['متوسط ما يُشاهَد', pct(L.pct), pct(S.pct)]].map((r) => h('tr', {}, h('th', { scope: 'row' }, r[0]), h('td', {}, r[1]), h('td', {}, r[2]))))), (L.views < MIN_VIEWS || S.views < MIN_VIEWS) && h('p', { class: 'hint' }, 'العيّنة صغيرة، فلا تبنِ قرارًا على هذه الفروق.')))),
     chartCard('المشاهدات يوميًا', 'views'), chartCard('المشتركون الجدد يوميًا', 'subscribersGained'),
-    h('p', { class: 'hint' }, `آخر تحديث ${fmtTime(state.loadedAt)}. تتأخر تحليلات يوتيوب يومين إلى ثلاثة، فآخر الأيام ناقصة. ويقرّب يوتيوب عدد المشتركين فوق الألف.`));
+    h('p', { class: 'hint' }, `آخر تحديث ${fmtTime(state.loadedAt)}. مشاهدات القناة على العدّاد المباشر: ${num(state.channel.views)}. أما أرقام هذه الصفحة فمن تحليلات يوتيوب، ${lagNote()} ويقرّب يوتيوب عدد المشتركين فوق الألف.`));
+}
+function lagNote() {
+  const d = lastDataDay(state.analytics.daily);
+  return `وهي تتأخر يومين إلى ثلاثة${d ? `، وآخر بيانات وصلت ليوم ${fmtDate(d)}` : ''}.`;
 }
 function chartCard(title, key) {
   const all = state.analytics.daily, first = all.findIndex((r) => r.views > 0), d = first > 1 ? all.slice(first - 1) : all; return card(title, lineChart({ label: title, points: d.map((r) => ({ x: fmtDate(r.day), y: r[key] || 0 })) }), d.length > 1 && dataTable(['اليوم', title], d.map((r) => [fmtDate(r.day), num(r[key])]).reverse()));
 }
 
 /* ---------- الفيديوهات ---------- */
-const SORT = { date: ['الأحدث', (v) => Date.parse(v.publishedAt)], views: ['المشاهدات', (v) => v.a.views], subs: ['المشتركون', (v) => v.a.subs], rate: ['التحويل', (v) => v.a.rate ?? -1], pct: ['الاحتفاظ', (v) => v.a.pct ?? -1] };
+const SORT = { date: ['الأحدث', (v) => Date.parse(v.publishedAt)], views: ['المشاهدات', (v) => v.views], subs: ['المشتركون', (v) => v.a.subs], rate: ['التحويل', (v) => v.a.rate ?? -1], pct: ['الاحتفاظ', (v) => v.a.pct ?? -1] };
 const badge = (v) => v.scheduledAt ? h('span', { class: 'pill sched' }, `مجدول ${fmtDate(v.scheduledAt)}`) : v.privacy !== 'public' ? h('span', { class: 'pill' }, v.privacy === 'unlisted' ? 'غير مدرج' : 'خاص') : null;
 function videosView(el) {
   const list = joinVideos(state.videos, state.analytics.videos).filter((v) => state.kind === 'all' || v.kind === state.kind).sort((a, b) => SORT[state.sort][1](b) - SORT[state.sort][1](a));
@@ -110,10 +114,10 @@ function videosView(el) {
       h('label', { class: 'inline' }, 'الترتيب', h('select', { onchange: (e) => { state.sort = e.target.value; videosView(el); } }, Object.entries(SORT).map(([k, [t]]) => h('option', { value: k, selected: state.sort === k }, t))))),
     list.length ? h('div', { class: 'scroll card flush' }, h('table', { class: 'vids' }, h('thead', {}, h('tr', {}, ['الفيديو', 'مشاهدات', 'مشتركون', 'لكل ١٠٠٠', 'يُشاهَد', 'إعجاب', ''].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, list.map((v) => h('tr', {}, h('td', {}, h('button', { class: 'vt', onclick: () => detail(v) }, h('img', { src: v.thumb, alt: '', loading: 'lazy' }), h('span', {}, h('b', {}, v.title), h('small', { class: 'meta' }, h('span', { class: 'kind ' + v.kind }, v.kind === 'short' ? 'Short' : 'حلقة'), h('bdi', {}, dur(v.seconds)), h('bdi', {}, fmtDate(v.publishedAt)), badge(v))))),
-        h('td', {}, num(v.a.views)), h('td', {}, num(v.a.subs)), h('td', {}, v.a.views < MIN_VIEWS ? h('span', { class: 'dim', title: 'أقل من ١٠٠ مشاهدة' }, 'عيّنة صغيرة') : dec(v.a.rate)), h('td', {}, pct(v.a.pct)), h('td', {}, num(v.a.likes)),
+        h('td', {}, num(v.views), state.days && !v.pending && v.views !== v.a.views ? h('small', { class: 'meta' }, `${num(v.a.views)} في الفترة`) : null), v.pending ? [h('td', {}, h('span', { class: 'dim' }, 'لم تصل بعد')), h('td', {}, '—'), h('td', {}, '—')] : [h('td', {}, num(v.a.subs)), h('td', {}, v.a.views < MIN_VIEWS ? h('span', { class: 'dim', title: 'أقل من ١٠٠ مشاهدة' }, 'عيّنة صغيرة') : dec(v.a.rate)), h('td', {}, pct(v.a.pct))], h('td', {}, num(v.likes)),
         h('td', {}, h('button', { class: 'ghost', onclick: () => edit(v), 'aria-label': `تعديل ${v.title}` }, 'تعديل')))))))
       : h('p', { class: 'empty card' }, 'لا فيديوهات من هذا النوع بعد. ', h('a', { href: '#/upload' }, 'ارفع أول فيديو')),
-    h('p', { class: 'hint' }, 'الأرقام للفترة المختارة. لا يتيح يوتيوب نسبة النقر على الصورة المصغّرة للأدوات الخارجية، فتابعها في YouTube Studio.'));
+    h('p', { class: 'hint' }, `المشاهدات والإعجابات من العدّاد المباشر منذ النشر. بقية الأعمدة للفترة المختارة من تحليلات يوتيوب، ${lagNote()} لا يتيح يوتيوب نسبة النقر على الصورة المصغّرة للأدوات الخارجية، فتابعها في YouTube Studio.`));
 }
 function dialog(title, ...kids) {
   const back = document.activeElement, d = h('dialog', { 'aria-label': title }, h('div', { class: 'dh' }, h('h2', {}, title), h('button', { class: 'ghost', onclick: () => d.close(), 'aria-label': 'إغلاق' }, '✕')), ...kids);
@@ -129,7 +133,7 @@ async function detail(v) {
   try {
     const r = await api.getVideoAnalytics(v), f = retentionFacts(r.retention, v.seconds), t = r.totals;
     put(box, r.error && h('p', { class: 'err' }, r.error.message),
-      h('div', { class: 'stats' }, stat('مشاهدات منذ النشر', num(t.views ?? 0)), stat('مشتركون', num(t.subscribersGained ?? 0)), stat('متوسط ما يُشاهَد', pct(t.averageViewPercentage))),
+      h('div', { class: 'stats' }, stat('مشاهدات منذ النشر', num(v.views)), stat('مشتركون', t.views ? num(t.subscribersGained ?? 0) : 'لم تصل بعد'), stat('متوسط ما يُشاهَد', pct(t.averageViewPercentage))),
       h('h3', {}, 'منحنى الاحتفاظ بالجمهور'),
       f ? [lineChart({ label: 'نسبة من يشاهدون كل لحظة', points: f.pts.map((p) => ({ x: dur(p.t), y: p.v, tip: 'عند ' + dur(p.t) })), fmt: (n) => Math.round(n) + '%', marks: f.drop ? [{ i: f.pts.findIndex((p) => p.t === f.drop.t) }] : [] }),
         h('p', {}, `عند ${dur(f.mark)} يبقى ${pct(f.atMark)}. `, f.drop && `أكبر هبوط بعدها عند ${dur(f.drop.t)} (الخط المتقطّع): ${pct(f.drop.d)} دفعة واحدة. راجع ما يحدث في تلك اللحظة.`), t.views < MIN_VIEWS && h('p', { class: 'warn' }, 'أقل من ١٠٠ مشاهدة، فالمنحنى متقلّب ولا يصلح للحكم.'),

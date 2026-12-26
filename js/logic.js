@@ -22,11 +22,14 @@ export function freeSlots(kind, taken, count = 1, now = new Date(), cfg = CONFIG
 export function joinVideos(videos, rows) {
   const by = new Map(rows.map((r) => [r.video, r]));
   return videos.map((v) => {
-    const a = by.get(v.id) || {};
-    return { ...v, a: { views: a.views || 0, minutes: a.estimatedMinutesWatched || 0, avg: a.averageViewDuration ?? null, pct: a.averageViewPercentage ?? null,
+    const row = by.get(v.id), a = row || {};
+    // pending: للفيديو مشاهدات فعلية لكن تقارير التحليلات لم تصل بعد، فلا نعرض صفرًا.
+    return { ...v, pending: !row && v.views > 0, a: { views: a.views || 0, minutes: a.estimatedMinutesWatched || 0, avg: a.averageViewDuration ?? null, pct: a.averageViewPercentage ?? null,
       subs: a.subscribersGained || 0, likes: a.likes || 0, comments: a.comments || 0, shares: a.shares || 0, rate: a.views ? (a.subscribersGained || 0) / a.views * 1000 : null } };
   });
 }
+// آخر يوم وصلت بياناته: التقارير قد تضم أيامًا أخيرة صفرية لم تكتمل.
+export const lastDataDay = (daily) => [...(daily || [])].reverse().find((r) => r.views > 0)?.day || null;
 export function byFormat(joined, kind) {
   const l = joined.filter((v) => v.kind === kind && v.a.views), s = (k) => l.reduce((t, v) => t + v.a[k], 0), views = s('views');
   return { count: l.length, views, minutes: s('minutes'), subs: s('subs'), rate: views ? s('subs') / views * 1000 : null,

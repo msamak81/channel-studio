@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { goalStatus, freeSlots, retentionFacts, validate, buildMeta, tagLength, joinVideos, byFormat } from '../js/logic.js';
+import { goalStatus, freeSlots, retentionFacts, validate, buildMeta, tagLength, joinVideos, lastDataDay, byFormat } from '../js/logic.js';
 import { at, isoDur, ymd } from '../js/util.js';
 import { mergeUpdate, normVideo, sendFile } from '../js/api.js';
 
@@ -52,4 +52,10 @@ test('الرفع يستأنف من حيث وصل بعد انقطاع، في ال
     send(b) { log.push([this.u, this.hd['Content-Range'], b?.size]); const r = script.shift()(); queueMicrotask(() => { if (r === 'net') return this.onerror(); [this.status, this.r] = r; this.responseText = '{"id":"vid"}'; this.onload(); }); } };
   const r = await sendFile('S', new Blob(['0123456789']), () => {}, {});
   assert.equal(r.id, 'vid'); assert.deepEqual(log, [['S', undefined, 10], ['S', 'bytes */10', undefined], ['S', 'bytes 4-9/10', 6]]);
+});
+test('فيديو لم تصل تحليلاته لا يُعرض صفرًا', () => {
+  const [a, b, c] = joinVideos([{ id: 'a', views: 463 }, { id: 'b', views: 0 }, { id: 'c', views: 90 }], [{ video: 'c', views: 80 }]);
+  assert.deepEqual([a.pending, b.pending, c.pending], [true, false, false]);
+  assert.equal(lastDataDay([{ day: '2026-12-22', views: 3 }, { day: '2026-12-23', views: 5 }, { day: '2026-12-24', views: 0 }]), '2026-12-23');
+  assert.equal(lastDataDay([]), null);
 });
