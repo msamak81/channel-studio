@@ -115,3 +115,10 @@ export function findPublished(videos, titles, seconds) {
   return videos.find((v) => { const w = words(v.title), close = seconds > 0 && Math.abs((v.seconds || 0) - seconds) <= 1;
     return mine.some((m) => m.join(' ') === w.join(' ') || (close && new Set(m.filter((x) => x.length > 2 && w.includes(x))).size >= 2)); }) || null;
 }
+
+// «قصص الدهاء | أبو الحكايا» و«قصص الدهاء» قائمة واحدة: اسم القناة في آخر العنوان لا يصنع قائمة جديدة.
+const listName = (t, channel) => { const s = t.replace(/\s+/g, ' ').trim(), p = s.split(/\s*\|\s*/); return p.length > 1 && p.at(-1) === channel ? p.slice(0, -1).join(' | ') : s; };
+export function findPlaylist(lists, title, channel) {
+  const n = (t) => t.replace(/\s+/g, ' ').trim();
+  return lists.find((p) => n(p.title) === n(title)) || lists.find((p) => listName(p.title, channel) === listName(title, channel));
+}

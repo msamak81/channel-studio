@@ -1,11 +1,10 @@
 import { CONFIG } from './config.js';
 import { h, put, bytes, dur, ymd, hm, at, fmtDT, toast, defaults } from './util.js';
 import * as api from './api.js';
-import { freeSlots, validate, buildMeta, tagList, tagLength, findPublished } from './logic.js';
+import { freeSlots, validate, buildMeta, tagList, tagLength, findPublished, findPlaylist } from './logic.js';
 import { parseSheet, isSheet, roleOf, wanted, bestFile, baseName, CATEGORIES } from './sheet.js';
 
 export const queue = [], sheets = [];
-const norm = (t) => t.replace(/\s+/g, ' ').trim();
 let running = false, seq = 0, root = null, ctx = null;
 export const busy = () => queue.some((i) => i.state === 'uploading' || i.state === 'finishing');
 addEventListener('beforeunload', (e) => { if (busy()) e.preventDefault(); });
@@ -69,7 +68,7 @@ function applySheet(it) {
   Object.assign(it, { sheet: sh, role: hit.role, order: hit.order, kind: hit.role === 'main' ? 'long' : 'short', title: m.title || it.title, description: m.description, visibility: 'schedule', day: '', time: '',
     tags: main.tags, categoryId: main.categoryId || it.categoryId, language: main.language || it.language, synthetic: main.synthetic ?? it.synthetic, notify: hit.role === 'main' && (main.notify ?? it.notify), alts: hit.role === 'main' ? [m.title, ...sh.alts] : null, late: '' });
   if (hit.role === 'main') {
-    if (main.playlist) it.playlist = ctx.state.playlists.find((p) => norm(p.title) === norm(main.playlist))?.id || 'new:' + main.playlist;
+    if (main.playlist) it.playlist = findPlaylist(ctx.state.playlists, main.playlist, CONFIG.channelName)?.id || 'new:' + main.playlist;
     if (main.when) { const w = at(main.when.day, main.when.time || CONFIG.slots.long.time); if (w - Date.now() > 15 * 6e4) { it.day = ymd(w); it.time = hm(w); } else it.late = 'الموعد المكتوب في الملف مضى، فاقتُرح أول موعد فارغ.'; }
     if (!it.day) place(it);
   } else {
@@ -100,11 +99,20 @@ async function runOne(it) {
       it.videoId = r.id; it.sent = it.file.size;
     }
     it.state = 'finishing'; render();
-    if (it.playlist && !it.playlistDone) { if (it.playlist.startsWith('new:')) it.playlist = await api.ensurePlaylist(it.playlist.slice(4)); await api.addToPlaylist(it.playlist, it.videoId); it.playlistDone = true; }
+    const left = []; // خطوة تتعثر لا توقف ما بعدها
     if (it.thumb && !it.thumbDone) {
-      if (it.kind === 'short') await processed(it); // يوتيوب يتجاهل صورة الـ Short قبل اكتمال المعالجة
-      await api.setThumbnail(it.videoId, it.thumb); it.thumbDone = true;
+      try {
+        if (it.kind === 'short') await processed(it); // يوتيوب يتجاهل صورة الـ Short قبل اكتمال المعالجة
+        await api.setThumbnail(it.videoId, it.thumb); it.thumbDone = true;
+      } catch (e) { left.push('الصورة المصغّرة: ' + e.message); }
     }
+    if (it.playlist && !it.playlistDone) {
+      try {
+        if (it.playlist.startsWith('new:')) it.playlist = await api.ensurePlaylist(it.playlist.slice(4));
+        await api.addToPlaylist(it.playlist, it.videoId); it.playlistDone = true;
+      } catch (e) { left.push('قائمة التشغيل: ' + e.message); }
+    }
+    if (left.length) throw new Error(`رُفع الفيديو إلى قناتك، وبقي: ${left.join(' ')} اضغط «استئناف» لإكمال الباقي فقط، ولا تعد الرفع.`);
     await verify(it); it.state = 'done';
   } catch (e) {
     it.state = 'error'; it.error = e.message;

@@ -1,6 +1,8 @@
 import { token, clearToken } from './auth.js';
 import { demoRequest, demoUpload } from './demo.js';
 import { isoDur, addDays, ymd } from './util.js';
+import { CONFIG } from './config.js';
+import { findPlaylist } from './logic.js';
 
 export const mode = { demo: false };
 const YT = 'https://www.googleapis.com/youtube/v3/';
@@ -138,11 +140,22 @@ export async function getPlaylists() {
   return ((await request('GET', 'playlists', { part: 'snippet', mine: true, maxResults: 50 })).items || []).map((p) => ({ id: p.id, title: p.snippet.title }));
 }
 export async function ensurePlaylist(title) {
-  const n = (t) => t.replace(/\s+/g, ' ').trim(), hit = (await getPlaylists()).find((p) => n(p.title) === n(title));
+  const hit = findPlaylist(await getPlaylists(), title, CONFIG.channelName);
   return hit ? hit.id : (await request('POST', 'playlists', { part: 'snippet,status' }, { snippet: { title, defaultLanguage: 'ar' }, status: { privacyStatus: 'public' } })).id;
 }
-export const addToPlaylist = (playlistId, videoId) =>
-  request('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } });
+// يوتيوب يرد 409 أحيانًا حين تكون القائمة جديدة أو الفيديو قيد المعالجة. نتأكد أن الفيديو لم يُضف، ثم نعيد المحاولة.
+export async function addToPlaylist(playlistId, videoId, wait = 3000) {
+  for (let i = 0; ; i++) {
+    try { return await request('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } }); }
+    catch (e) {
+      if (e.code !== 409) throw e;
+      const has = await request('GET', 'playlistItems', { part: 'id', playlistId, videoId }).catch(() => ({}));
+      if (has.items?.length) return has.items[0];
+      if (i >= 4) throw new ApiError('لم يقبل يوتيوب إضافة الفيديو إلى قائمة التشغيل بعد (409).', 409, e.reason);
+      await new Promise((r) => setTimeout(r, wait * 2 ** i));
+    }
+  }
+}
 export const setThumbnail = (videoId, file) =>
   request('POST', 'https://www.googleapis.com/upload/youtube/v3/thumbnails/set', { videoId, uploadType: 'media' }, file, file.type);
 
