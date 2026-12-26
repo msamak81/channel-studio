@@ -1,6 +1,6 @@
 import { token, clearToken } from './auth.js';
 import { demoRequest, demoUpload } from './demo.js';
-import { isoDur, addDays, ymd } from './util.js';
+import { isoDur, addDays, ymd, dow, hm } from './util.js';
 import { CONFIG } from './config.js';
 import { findPlaylist } from './logic.js';
 
@@ -52,17 +52,20 @@ export async function getChannel() {
     subs: +c.statistics.subscriberCount, views: +c.statistics.viewCount, uploads: c.contentDetails.relatedPlaylists.uploads,
   };
 }
+const inShortSlot = (t) => !!t && CONFIG.slots.short.days.includes(dow(ymd(t))) && hm(t) === CONFIG.slots.short.time;
 export function normVideo(v) {
   const s = isoDur(v.contentDetails?.duration), st = v.status || {}, vs = v.fileDetails?.videoStreams?.[0];
   const rot = ['clockwise', 'counterClockwise'].includes(vs?.rotation);
   const vertical = vs?.widthPixels ? (rot ? vs.widthPixels >= vs.heightPixels : vs.heightPixels >= vs.widthPixels) : null;
+  const scheduledAt = st.privacyStatus === 'private' && st.publishAt ? st.publishAt : null;
   return {
-    id: v.id, raw: v, title: v.snippet.title, seconds: s,
+    id: v.id, raw: v, title: v.snippet.title, seconds: s, processing: !s,
     thumb: v.snippet.thumbnails?.medium?.url || v.snippet.thumbnails?.default?.url,
     // Short = حتى ٣ دقائق وعمودي أو مربع. إن غابت أبعاد الملف نعتمد المدة وحدها.
-    kind: s > 0 && s <= 180 && vertical !== false ? 'short' : 'long',
+    // أثناء المعالجة يعيد يوتيوب مدة صفرية، فنعتمد الأبعاد، ثم موعد الجدولة.
+    kind: (s ? s <= 180 && vertical !== false : vertical ?? inShortSlot(scheduledAt)) ? 'short' : 'long',
     privacy: st.privacyStatus, upload: st.uploadStatus,
-    scheduledAt: st.privacyStatus === 'private' && st.publishAt ? st.publishAt : null,
+    scheduledAt,
     publishedAt: v.snippet.publishedAt,
     views: +(v.statistics?.viewCount || 0), likes: +(v.statistics?.likeCount || 0), comments: +(v.statistics?.commentCount || 0),
   };

@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { h, put, bytes, dur, ymd, hm, at, fmtDT, toast, defaults } from './util.js';
+import { ensure } from './auth.js';
 import * as api from './api.js';
 import { freeSlots, validate, buildMeta, tagList, tagLength, findPublished, findPlaylist } from './logic.js';
 import { parseSheet, isSheet, roleOf, wanted, bestFile, baseName, CATEGORIES } from './sheet.js';
@@ -92,6 +93,7 @@ async function fromDrop(dt) {
 async function runOne(it) {
   it.error = ''; it.note = '';
   try {
+    if (!api.mode.demo) await ensure();
     if (!it.videoId) {
       it.state = 'uploading'; it.ctl.cancelled = false; render();
       it.session ||= await api.startSession(buildMeta(it), it.file, it.notify);
@@ -99,6 +101,7 @@ async function runOne(it) {
       it.videoId = r.id; it.sent = it.file.size;
     }
     it.state = 'finishing'; render();
+    if (!api.mode.demo) await ensure().catch(() => {}); // قد تنتهي الساعة أثناء الرفع
     const left = []; // خطوة تتعثر لا توقف ما بعدها
     if (it.thumb && !it.thumbDone) {
       try {

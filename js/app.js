@@ -28,12 +28,29 @@ async function load() {
     ]);
     if (me !== run) return;
     Object.assign(state, { channel: ch, videos, analytics, goalDaily, playlists, loadedAt: new Date(), loadedDays: days });
-  } catch (e) { if (me !== run) return; state.error = e; if (e.wrong) { state.channel = null; auth.clearToken(); } }
+  } catch (e) { if (me !== run) return; state.error = e; if (e.wrong) { state.channel = null; auth.forget(); } }
   state.loading = false; render();
 }
 async function login() {
   try { await auth.signIn(); api.mode.demo = false; await load(); } catch (e) { toast(e.message, 'bad'); render(); }
 }
+/* يبقى الدخول قائمًا: يُجدَّد قبل انتهاء الساعة، وحده إن سُمح بالنوافذ المنبثقة، وإلا مع أول نقرة. */
+let pause = 0, blocked = false;
+async function renew(auto) {
+  if (api.mode.demo || !auth.remembered() || !auth.clientId() || auth.minutesLeft() > 10 || Date.now() < pause) return;
+  const had = !!auth.token();
+  try {
+    await auth.signIn(); if (auto) blocked = false;
+    if (!state.channel) return load();
+    app.querySelector('.expired')?.remove();
+    if (!had && !['upload', 'settings'].includes(view()) && !document.querySelector('dialog[open]')) load();
+  } catch (e) {
+    if (e.blocked && auto) blocked = true; else pause = Date.now() + 6e5; // أغلق النافذة: لا نكررها عشر دقائق
+    if (!auth.token() && !state.loading && !(state.channel && view() === 'settings')) render();
+  }
+}
+addEventListener('click', (e) => { if (!e.target.closest?.('[data-noauth],input,label,select,textarea,dialog') && !(view() === 'upload' && e.target.closest?.('main'))) renew(false); }, true);
+setInterval(() => { if (!blocked && (up.busy() || document.visibilityState === 'visible')) renew(true); }, 6e4);
 function demo() { api.mode.demo = true; load(); }
 
 /* ---------- الهيكل ---------- */
@@ -43,10 +60,10 @@ function render() {
   put(app, h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); main.tabIndex = -1; main.focus(); } }, 'تخطَّ إلى المحتوى'),
     h('header', { class: 'top' }, h('div', { class: 'brand' }, h('img', { src: state.channel.thumb || 'icon.svg', alt: '', referrerpolicy: 'no-referrer' }), h('strong', {}, state.channel.title)),
       h('nav', { 'aria-label': 'أقسام الأداة' }, Object.entries(VIEWS).map(([k, [t]]) => h('a', { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, t, k === 'upload' && up.queue.some((i) => i.state !== 'done') && h('i', { class: 'badge' }, up.queue.filter((i) => i.state !== 'done').length)))),
-      h('div', { class: 'acts' }, h('button', { class: 'ghost', onclick: load, disabled: state.loading || expired }, state.loading ? 'يحدّث' : 'حدّث'),
-        api.mode.demo ? h('button', { class: 'ghost', onclick: () => { api.mode.demo = false; state.channel = null; render(); } }, 'خروج') : h('button', { class: 'ghost', onclick: async () => { if (up.busy()) return toast('انتظر انتهاء الرفع أولًا.', 'bad'); await auth.signOut(); state.channel = null; render(); } }, 'خروج'))),
+      h('div', { class: 'acts' }, h('button', { class: 'ghost', 'data-noauth': '', onclick: () => (api.mode.demo || auth.token() ? load() : login()), disabled: state.loading }, state.loading ? 'يحدّث' : 'حدّث'),
+        api.mode.demo ? h('button', { class: 'ghost', onclick: () => { api.mode.demo = false; state.channel = null; render(); } }, 'خروج') : h('button', { class: 'ghost', 'data-noauth': '', onclick: async () => { if (up.busy()) return toast('انتظر انتهاء الرفع أولًا.', 'bad'); await auth.signOut(); state.channel = null; render(); } }, 'خروج'))),
     api.mode.demo && h('p', { class: 'strip' }, 'بيانات مصطنعة للتجربة، وليست أرقام قناتك. لا يُرفع شيء إلى يوتيوب.'),
-    expired && h('p', { class: 'strip warnstrip' }, 'انتهت جلسة Google (مدتها ساعة). ', h('button', { onclick: login }, 'جدّد الدخول')),
+    expired && h('p', { class: 'strip warnstrip expired' }, 'انتهت جلسة Google (مدتها ساعة). ', h('button', { 'data-noauth': '', onclick: login }, 'جدّد الدخول')),
     state.error && h('p', { class: 'strip badstrip', role: 'alert' }, state.error.message), main);
   VIEWS[cur][1](main);
   const nav = app.querySelector('nav'), on = nav.querySelector('[aria-current]');
@@ -56,10 +73,11 @@ function welcome() {
   const has = !!auth.clientId();
   return h('main', { class: 'welcome' }, h('img', { src: 'icon.svg', alt: '', width: 72, height: 72 }), h('h1', {}, 'ديوان القناة'),
     h('p', {}, `متابعة «${CONFIG.channelName}» ورفع حلقاتها وجدولتها، من متصفحك إلى يوتيوب مباشرة.`),
-    state.loading ? h('p', { role: 'status' }, 'يقرأ بيانات القناة') : h('div', { class: 'bar center' }, has ? h('button', { class: 'primary', onclick: login }, 'ادخل بحساب القناة') : null, h('button', { class: has ? 'ghost' : 'primary', onclick: demo }, 'جرّب ببيانات مصطنعة')),
+    state.loading ? h('p', { role: 'status' }, 'يقرأ بيانات القناة') : h('div', { class: 'bar center' }, has ? h('button', { class: 'primary', 'data-noauth': '', onclick: login }, 'ادخل بحساب القناة') : null, h('button', { class: has ? 'ghost' : 'primary', 'data-noauth': '', onclick: demo }, 'جرّب ببيانات مصطنعة')),
     state.error && h('p', { class: 'err', role: 'alert' }, state.error.message),
+    has && blocked && auth.remembered() && h('p', { class: 'hint' }, 'ليتجدد الدخول وحده، اسمح بالنوافذ المنبثقة لهذا الموقع من أيقونة شريط العنوان في Chrome.'),
     !has && h('section', { class: 'card' }, h('h2', {}, 'الربط بحساب Google'), h('p', {}, 'ألصق معرّف عميل OAuth بعد إنشائه من Google Cloud. الخطوات في ملف README بالمستودع.'), clientForm()),
-    h('p', { class: 'hint' }, 'لا خادم لهذه الأداة. رمز الدخول يبقى في هذا التبويب، وبيانات قناتك لا تُحفظ على GitHub.'));
+    h('p', { class: 'hint' }, 'لا خادم لهذه الأداة. رمز الدخول يبقى في هذا المتصفح حتى تضغط «خروج»، وبيانات قناتك لا تُحفظ على GitHub.'));
 }
 function clientForm() {
   const i = h('input', { value: settings.get().clientId || '', dir: 'ltr', id: 'cid', placeholder: '…apps.googleusercontent.com', autocomplete: 'off', spellcheck: 'false' });
@@ -113,7 +131,7 @@ function videosView(el) {
     h('div', { class: 'filters' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'النوع' }, [['all', 'الكل'], ['long', 'حلقات'], ['short', 'Shorts']].map(([k, t]) => h('button', { 'aria-pressed': String(state.kind === k), onclick: () => { state.kind = k; videosView(el); } }, t))),
       h('label', { class: 'inline' }, 'الترتيب', h('select', { onchange: (e) => { state.sort = e.target.value; videosView(el); } }, Object.entries(SORT).map(([k, [t]]) => h('option', { value: k, selected: state.sort === k }, t))))),
     list.length ? h('div', { class: 'scroll card flush' }, h('table', { class: 'vids' }, h('thead', {}, h('tr', {}, ['الفيديو', 'مشاهدات', 'مشتركون', 'لكل ١٠٠٠', 'يُشاهَد', 'إعجاب', ''].map((t) => h('th', { scope: 'col' }, t)))),
-      h('tbody', {}, list.map((v) => h('tr', {}, h('td', {}, h('button', { class: 'vt', onclick: () => detail(v) }, h('img', { src: v.thumb, alt: '', loading: 'lazy' }), h('span', {}, h('b', {}, v.title), h('small', { class: 'meta' }, h('span', { class: 'kind ' + v.kind }, v.kind === 'short' ? 'Short' : 'حلقة'), h('bdi', {}, dur(v.seconds)), h('bdi', {}, fmtDate(v.publishedAt)), badge(v))))),
+      h('tbody', {}, list.map((v) => h('tr', {}, h('td', {}, h('button', { class: 'vt', onclick: () => detail(v) }, h('img', { src: v.thumb, alt: '', loading: 'lazy' }), h('span', {}, h('b', {}, v.title), h('small', { class: 'meta' }, h('span', { class: 'kind ' + v.kind }, v.kind === 'short' ? 'Short' : 'حلقة'), h('bdi', {}, v.processing ? 'قيد المعالجة' : dur(v.seconds)), h('bdi', {}, fmtDate(v.publishedAt)), badge(v))))),
         h('td', {}, num(v.views), state.days && !v.pending && v.views !== v.a.views ? h('small', { class: 'meta' }, `${num(v.a.views)} في الفترة`) : null), v.pending ? [h('td', {}, h('span', { class: 'dim' }, 'لم تصل بعد')), h('td', {}, '—'), h('td', {}, '—')] : [h('td', {}, num(v.a.subs)), h('td', {}, v.a.views < MIN_VIEWS ? h('span', { class: 'dim', title: 'أقل من ١٠٠ مشاهدة' }, 'عيّنة صغيرة') : dec(v.a.rate)), h('td', {}, pct(v.a.pct))], h('td', {}, num(v.likes)),
         h('td', {}, h('button', { class: 'ghost', onclick: () => edit(v), 'aria-label': `تعديل ${v.title}` }, 'تعديل')))))))
       : h('p', { class: 'empty card' }, 'لا فيديوهات من هذا النوع بعد. ', h('a', { href: '#/upload' }, 'ارفع أول فيديو')),
@@ -142,7 +160,7 @@ async function detail(v) {
   } catch (e) { put(box, h('p', { class: 'err' }, e.message)); }
 }
 async function edit(v) {
-  if (!api.mode.demo && !auth.token()) return toast('جدّد الدخول أولًا.', 'bad');
+  if (!api.mode.demo && !auth.token()) { try { await auth.signIn(); } catch (e) { return toast(e.message, 'bad'); } }
   let cur; try { cur = await api.getVideo(v.id, 'snippet,status'); } catch (e) { return toast(e.message, 'bad'); }
   if (!cur) return toast('لم يعد هذا الفيديو موجودًا على القناة.', 'bad');
   const st = cur.status, was = st.publishAt && st.privacyStatus === 'private' ? 'schedule' : st.privacyStatus, live = st.privacyStatus !== 'private';
@@ -193,8 +211,8 @@ function settingsView(el) {
     card('قيم الرفع الافتراضية', h('form', { onsubmit: (e) => { e.preventDefault(); settings.set({ upload: { footer: foot.value, tags: tags.value, synthetic: syn.checked } }); toast('حُفظت القيم في هذا المتصفح.', 'good'); } },
       h('div', { class: 'field' }, h('label', { for: 'sf' }, 'نص ثابت في كل وصف'), foot, h('p', { class: 'hint' }, 'مثل سطر الإفصاح عن الذكاء الاصطناعي وروابط القناة.')), h('div', { class: 'field' }, h('label', { for: 'st' }, 'وسوم ثابتة'), tags),
       h('label', { class: 'check' }, syn, h('span', {}, 'فعّل إفصاح «محتوى معدّل أو مصطنع» تلقائيًا')), h('div', { class: 'bar' }, h('button', { class: 'primary' }, 'احفظ القيم')))),
-    card('الربط بحساب Google', clientForm(), !api.mode.demo && h('p', { class: 'hint' }, `تبقى من الجلسة ${num(auth.minutesLeft())} دقيقة.`)),
+    card('الربط بحساب Google', clientForm(), !api.mode.demo && h('p', { class: 'hint' }, `تبقى من الجلسة ${num(auth.minutesLeft())} دقيقة، ثم تُجدَّد وحدها. إن لم تتجدد، فاسمح بالنوافذ المنبثقة لهذا الموقع في Chrome.`)),
     card('جدول القناة والهدف', h('p', {}, `الحلقات: الاثنين والخميس ${CONFIG.slots.long.time}. الـ Shorts: بقية الأيام ${CONFIG.slots.short.time}. ${CONFIG.tz.label}.`), h('p', {}, `الهدف ${num(CONFIG.goal.subscribers)} مشترك حتى ${fmtDate(CONFIG.goal.deadline)}. تُعدَّل هذه القيم من الملف js/config.js.`)));
 }
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
-if (auth.token()) load(); else { render(); if (auth.clientId()) auth.loadGis().catch(() => {}); }
+if (auth.token()) load(); else { render(); if (auth.clientId()) auth.loadGis().then(() => renew(true)).catch(() => {}); }

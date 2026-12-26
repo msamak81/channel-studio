@@ -8,8 +8,7 @@ test('اسم القناة في آخر العنوان لا يصنع قائمة ج
   assert.equal(findPlaylist(L, 'قصص القضاة | أبو الحكايا', 'أبو الحكايا'), undefined);
 });
 test('409 عند الإضافة: إعادة محاولة بلا تكرار', async () => {
-  globalThis.sessionStorage = { getItem: () => JSON.stringify({ value: 't', exp: Date.now() + 36e5 }), setItem() {}, removeItem() {} };
-  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.localStorage = { getItem: () => JSON.stringify({ value: 't', exp: Date.now() + 36e5 }), setItem() {}, removeItem() {} };
   const { addToPlaylist } = await import('../js/api.js');
   const run = async (post, has) => { // post = ردود POST بالترتيب
     let n = 0; globalThis.fetch = async (u, o) => { const st = o.method === 'POST' ? post[n++] : 200; return { ok: st === 200, status: st, json: async () => (st !== 200 ? { error: { message: 'Requested entity already exists' } } : o.method === 'POST' ? { id: 'new' } : { items: has ? [{ id: 'old' }] : [] }) }; };

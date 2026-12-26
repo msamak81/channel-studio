@@ -38,6 +38,11 @@ test('تمييز الـ Short', () => {
   const v = (d, w, h) => normVideo({ id: 'a', snippet: { title: '' }, contentDetails: { duration: d }, status: {}, fileDetails: w ? { videoStreams: [{ widthPixels: w, heightPixels: h }] } : undefined }).kind;
   assert.equal(v('PT50S', 1080, 1920), 'short'); assert.equal(v('PT50S', 1920, 1080), 'long'); assert.equal(v('PT12M3S', 1080, 1920), 'long'); assert.equal(v('PT58S'), 'short'); assert.equal(isoDur('PT1H2M3S'), 3723);
 });
+test('الـ Short لا يُصنَّف حلقة أثناء المعالجة', () => {
+  const v = (publishAt, w, h) => normVideo({ id: 'a', snippet: { title: '' }, contentDetails: { duration: 'P0D' }, status: { privacyStatus: 'private', publishAt }, fileDetails: w ? { videoStreams: [{ widthPixels: w, heightPixels: h }] } : undefined });
+  assert.equal(v('2027-01-06T14:00:00Z').kind, 'short'); assert.equal(v('2026-12-31T16:00:00Z').kind, 'long'); assert.equal(v(undefined).kind, 'long');
+  assert.equal(v('2026-12-31T16:00:00Z', 1080, 1920).kind, 'short'); assert.equal(v('2027-01-06T14:00:00Z', 1920, 1080).kind, 'long'); assert.equal(v(undefined).processing, true);
+});
 test('أكبر هبوط في منحنى الاحتفاظ', () => {
   const rows = Array.from({ length: 100 }, (_, i) => ({ elapsedVideoTimeRatio: (i + 1) / 100, audienceWatchRatio: i < 50 ? .6 : .4 }));
   const f = retentionFacts(rows, 600); assert.equal(Math.round(f.drop.d), 20); assert.equal(Math.round(f.drop.t), 306); assert.equal(retentionFacts([], 600), null);
