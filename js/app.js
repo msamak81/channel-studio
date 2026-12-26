@@ -77,7 +77,7 @@ function welcome() {
     state.error && h('p', { class: 'err', role: 'alert' }, state.error.message),
     has && blocked && auth.remembered() && h('p', { class: 'hint' }, 'ليتجدد الدخول وحده، اسمح بالنوافذ المنبثقة لهذا الموقع من أيقونة شريط العنوان في Chrome.'),
     !has && h('section', { class: 'card' }, h('h2', {}, 'الربط بحساب Google'), h('p', {}, 'ألصق معرّف عميل OAuth بعد إنشائه من Google Cloud. الخطوات في ملف README بالمستودع.'), clientForm()),
-    h('p', { class: 'hint' }, 'لا خادم لهذه الأداة. رمز الدخول يبقى في هذا المتصفح حتى تضغط «خروج»، وبيانات قناتك لا تُحفظ على GitHub.'));
+    h('p', { class: 'hint' }, 'لا خادم لهذه الأداة. رمز الدخول يبقى في هذا المتصفح حتى تضغط «خروج»، وبيانات قناتك لا تُحفظ على GitHub. ', h('a', { href: 'privacy.html' }, 'سياسة الخصوصية')));
 }
 function clientForm() {
   const i = h('input', { value: settings.get().clientId || '', dir: 'ltr', id: 'cid', placeholder: '…apps.googleusercontent.com', autocomplete: 'off', spellcheck: 'false' });
