@@ -97,7 +97,7 @@ function overview(el) {
     h('p', { class: 'hint' }, `آخر تحديث ${fmtTime(state.loadedAt)}. تتأخر تحليلات يوتيوب يومين إلى ثلاثة، فآخر الأيام ناقصة. ويقرّب يوتيوب عدد المشتركين فوق الألف.`));
 }
 function chartCard(title, key) {
-  const d = state.analytics.daily; return card(title, lineChart({ label: title, points: d.map((r) => ({ x: fmtDate(r.day), y: r[key] || 0 })) }), d.length > 1 && dataTable(['اليوم', title], d.map((r) => [fmtDate(r.day), num(r[key])]).reverse()));
+  const all = state.analytics.daily, first = all.findIndex((r) => r.views > 0), d = first > 1 ? all.slice(first - 1) : all; return card(title, lineChart({ label: title, points: d.map((r) => ({ x: fmtDate(r.day), y: r[key] || 0 })) }), d.length > 1 && dataTable(['اليوم', title], d.map((r) => [fmtDate(r.day), num(r[key])]).reverse()));
 }
 
 /* ---------- الفيديوهات ---------- */
